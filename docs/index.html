@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bakılı Balası</title>
+<style>
+:root{--sea:#0e3b43;--ink:#1d2b2e;--sand:#f3ead9;--card:#fffaf0;--line:#d9ccb4;--accent:#c2502f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sand);color:var(--ink);font:15px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:20px 16px;display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px}
+#stage{width:100%;max-width:calc(100vh - 40px);min-width:min(100%,520px);justify-self:end}
+h1{font-size:26px;margin:0;letter-spacing:-.02em}
+p{margin:4px 0}
+.board{container-type:inline-size;aspect-ratio:1;display:grid;grid-template:1.5fr repeat(9,1fr) 1.5fr/1.5fr repeat(9,1fr) 1.5fr;gap:2px;background:var(--line);border:2px solid var(--line);border-radius:8px;overflow:hidden}
+.tile{position:relative;background:var(--card);padding:4px 3px;font-size:clamp(5px,1.18cqw,11px);line-height:1.15;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:2px}
+.tile i{display:block;height:6px;border-radius:3px;flex:none}
+.tile small{opacity:.65;font-size:.92em}
+.tile b{font-weight:600}
+.own{position:absolute;left:0;right:0;bottom:0;height:4px}
+.pledged{opacity:.5}
+.built{letter-spacing:1px;color:var(--accent);font-size:1.1em;line-height:1}
+.pins{position:absolute;right:3px;bottom:7px;display:flex;gap:2px}
+.pin{width:clamp(7px,1.7cqw,16px);aspect-ratio:1;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px #0006}
+.mid{grid-area:2/2/11/11;background:var(--sea);color:#f6eedd;padding:5%;display:flex;flex-direction:column;justify-content:center;gap:14px;min-width:0}
+.mid h2{font-size:clamp(18px,5cqw,46px);line-height:1;margin:0;letter-spacing:-.03em}
+.mid ol{list-style:none;margin:0;padding:0;min-height:9em;font-size:clamp(9px,1.7cqw,15px)}
+.mid li{opacity:.6}.mid li:last-child{opacity:1}
+.chess{aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:8px;overflow:hidden;container-type:inline-size}
+.chess div{display:grid;place-items:center;font-size:10cqw;line-height:1;background:#e9dcc3}
+.chess .d{background:#7f9c98}.chess .w{color:#fff;-webkit-text-stroke:.12cqw #222}.chess .b{color:#1b1b1b}.chess .hit{box-shadow:inset 0 0 0 .5cqw var(--accent)}
+.who{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.who .pin{width:16px;flex:none}.who span:not(.pin){margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
+.out{opacity:.4;text-decoration:line-through}
+.bar{display:flex;gap:8px;margin:14px 0}
+button{font:inherit;padding:8px 14px;border:0;border-radius:8px;background:var(--sea);color:#fff;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+label{display:block;margin-top:16px;font-size:13px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#stage{justify-self:center}}
+</style>
+<main>
+  <div id="stage"></div>
+  <aside>
+    <h1>Bakılı Balası</h1>
+    <p id="about"></p>
+    <div id="table"></div>
+    <div class="bar"><button id="back" aria-label="One move back">‹</button><button id="go">Play</button><button id="next" aria-label="One move forward">›</button></div>
+    <input id="seek" type="range" min="0" value="0" aria-label="Move">
+    <p id="count"></p>
+    <label>Open your own replay<br><input id="file" type="file" accept=".json"></label>
+  </aside>
+</main>
+<script src="data.js"></script>
+<script>
+const $ = id => document.getElementById(id), COL = ["#e4572e", "#2e86ab", "#f2b134", "#6a4c93", "#3a9d5d", "#555"];
+const GROUP = {brown: "#8a5a3b", sky: "#8ecae6", pink: "#d978a8", orange: "#ee8b3a", red: "#d33f3f", yellow: "#f0c93a", green: "#3f9b61", blue: "#2b4c9b", station: "#444", utility: "#9a9a9a"};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let R = SAMPLE, at = 0, timer = null;
+function place(i) { return i <= 10 ? [11, 11 - i] : i <= 20 ? [21 - i, 1] : i <= 30 ? [1, i - 19] : [i - 29, 11]; }
+function pin(i) { const e = el("span", "pin"); e.style.background = COL[i]; return e; }
+function baku(f) {
+  const board = el("div", "board");
+  BOARD.forEach((t, i) => {
+    const d = el("div", "tile"), [r, c] = place(i), deed = f.deeds[i];
+    d.style.gridArea = `${r}/${c}`;
+    if (t.group) { const s = el("i"); s.style.background = GROUP[t.group]; d.append(s); }
+    d.append(el("b", "", t.name));
+    if (t.price) d.append(el("small", "", t.price + " ₼"));
+    if (deed) {
+      const o = el("span", "own"); o.style.background = COL[deed[0]]; d.append(o);
+      if (deed[1]) d.append(el("span", "built", deed[1] === 5 ? "★" : "■".repeat(deed[1])));
+      if (deed[2]) d.classList.add("pledged");
+    }
+    const pins = el("span", "pins"); f.players.forEach((p, k) => { if (!p.out && p.pos === i) pins.append(pin(k)); }); d.append(pins);
+    board.append(d);
+  });
+  const mid = el("div", "mid"), log = el("ol");
+  f.log.forEach(x => log.append(el("li", "", x.replace(/\bP(\d)\b/g, (_, k) => R.players[k]))));
+  mid.append(el("h2", "", "Bakılı Balası"), log); board.append(mid); return board;
+}
+function chess(f) {
+  const b = el("div", "chess"), rows = f.fen.split(" ")[0].split("/"), g = {k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"};
+  rows.forEach((row, y) => { let x = 0; for (const c of row.replace(/\d/g, n => " ".repeat(+n))) {
+    const name = "abcdefgh"[x] + (8 - y), d = el("div", ((x + y) % 2 ? "d " : "") + (c === " " ? "" : c < "a" ? "w" : "b"), c === " " ? "" : g[c.toLowerCase()] + "\uFE0E");
+    if (f.move && (f.move.slice(0, 2) === name || f.move.slice(2, 4) === name)) d.classList.add("hit");
+    b.append(d); x++; } });
+  return b;
+}
+function draw() {
+  const f = R.frames[at];
+  $("stage").replaceChildren(R.game === "chess" ? chess(f) : baku(f));
+  $("about").textContent = R.game === "chess" ? "Chess replay" : `Round ${f.round}, dice ${f.dice.join(" + ")}`;
+  $("table").replaceChildren(...R.players.map((n, i) => {
+    const w = el("div", "who"); w.append(R.game === "chess" ? el("b", "", i ? "Black" : "White") : pin(i), el("b", "", n));
+    if (f.players) { const p = f.players[i]; w.append(el("span", "", `${p.cash} ₼ cash, ${p.worth} ₼ total`)); if (p.out) w.classList.add("out"); }
+    return w; }));
+  $("seek").max = R.frames.length - 1; $("seek").value = at;
+  const end = at === R.frames.length - 1 ? (R.winner == null ? ". Draw" : `. ${R.players[R.winner]} wins`) : "";
+  $("count").textContent = `Move ${at + 1} of ${R.frames.length}: ${f.move}${end}`;
+}
+function stop() { clearInterval(timer); timer = null; $("go").textContent = "Play"; }
+function step(d) { at = Math.max(0, Math.min(R.frames.length - 1, at + d)); if (at === R.frames.length - 1) stop(); draw(); }
+$("back").onclick = () => step(-1); $("next").onclick = () => step(1);
+$("seek").oninput = e => { at = +e.target.value; draw(); };
+$("go").onclick = () => { if (timer) return stop(); if (at === R.frames.length - 1) at = 0; $("go").textContent = "Pause"; timer = setInterval(() => step(1), 450); };
+$("file").onchange = async e => {
+  try { const r = JSON.parse(await e.target.files[0].text()); if (!r.frames?.length || !r.players) throw 0; stop(); R = r; at = 0; draw(); }
+  catch { $("count").textContent = "This file is not a replay."; }
+};
+draw();
+</script>
+</html>
